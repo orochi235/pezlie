@@ -184,7 +184,10 @@ it('says where a fling lands as it starts, and stops it when the wall is grabbed
   expect(landed.x).toBeCloseTo(cam.x);
   expect(landed.y).toBeGreaterThan(cam.y + 100);
   const pans = () => vi.mocked(w.onPan).mock.calls.length;
-  const settle = () => new Promise((r) => setTimeout(r, 100));
+  // The clock is mocked, so move it on while the coast runs, as a browser would.
+  const settle = async () => {
+    for (let i = 0; i < 10; i++) { now += 10; await new Promise((r) => setTimeout(r, 10)); }
+  };
   const before = pans();
   await act(settle);
   expect(pans()).toBeGreaterThan(before);
