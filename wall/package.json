@@ -52,9 +52,9 @@
   },
   "dependencies": {
     "@bufbuild/cel": "^0.6.1",
-    "@weasel-js/core": "2.0.0",
-    "@weasel-js/labkit": "2.0.0",
-    "@weasel-js/ui": "2.0.0",
+    "@weasel-js/core": "2.1.0",
+    "@weasel-js/labkit": "2.1.0",
+    "@weasel-js/ui": "2.1.0",
     "apache-arrow": "^21.2.0"
   },
   "devDependencies": {

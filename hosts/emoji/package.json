@@ -12,7 +12,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@weasel-js/labkit": "2.0.0",
+    "@weasel-js/labkit": "2.1.0",
     "pezlie": "0.5.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0"

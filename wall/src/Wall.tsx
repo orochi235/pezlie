@@ -165,7 +165,12 @@ export function Wall<T extends Item>({
 
   const fling = (config: DecayLoopOptions) => {
     onFling?.(landing(camRef.current, config));
-    decay.start({ ...config, onEnd: () => { config.onEnd?.(); onFling?.(null); } });
+    // Only a coast that comes to rest clears the landing: a cancel is a grab,
+    // which clears it itself, or a new fling, which has just reported its own.
+    decay.start({
+      ...config,
+      onEnd: (reason) => { config.onEnd?.(reason); if (reason === 'end') onFling?.(null); },
+    });
   };
   const view = { get: () => camRef.current, set: onPan, decay: fling };
 
