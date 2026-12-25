@@ -82,6 +82,14 @@ it('catches loose thumbs that were all asked for and never arrived', () => {
     .toContain('200 loose thumbs were requested and none loaded');
 });
 
+it('catches a sheet that is refused, being baked for other items', () => {
+  const report = only({ ...healthy,
+    sheets: [{ level: 8, loaded: true, version: 'v1', baked: 9000, fits: false },
+             { level: 32, loaded: true, version: 'v1', baked: 9000, fits: true }] });
+  expect(report).toContain('sheet-8 was baked for other items');
+  expect(report).not.toContain('sheet-32');
+});
+
 it('catches a sheet that never loaded, and says to re-bake the slot', () => {
   const report = only({ ...healthy,
     sheets: [{ level: 8, loaded: false, version: null, baked: 0 },

@@ -7,6 +7,7 @@ import {
 } from '../src/paint';
 import { defaultPalette } from '../src/palette';
 import type { SheetManifest } from '../src/sheet';
+import { corpusOf, storeFromItems } from '../src/store';
 import { ramp } from '../src/tint';
 import { SPEC, thing, type Thing } from './fixture';
 
@@ -43,6 +44,15 @@ describe('which picture a cell draws', () => {
     const [a, b] = paint([thing('a', 0), thing('b', 1, { sha: null })]);
     expect(a).toMatchObject({ kind: 'sprite', sx: 2, sy: 2, sw: 32, sh: 32 });
     expect(b).toMatchObject({ kind: 'fill' });
+  });
+
+  it('draws no tile of a sheet baked for the same items in another order', () => {
+    const bakedFor = [thing('a', 0), thing('b', 1), thing('c', 2)];
+    const now = [thing('c', 0), thing('a', 1), thing('b', 2)];
+    const sheet = { ...manifest(bakedFor), corpus: corpusOf(storeFromItems(bakedFor))! };
+    const kinds = (items: Thing[]) => paint(items, 120, { manifest: sheet }).map((c) => c.kind);
+    expect(kinds(bakedFor)).toEqual(['sprite', 'sprite', 'sprite']);
+    expect(kinds(now)).toEqual(['fill', 'fill', 'fill']);
   });
 
   it('prefers a vector image, then a loose one, over the sheet', () => {

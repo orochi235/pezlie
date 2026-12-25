@@ -1,5 +1,7 @@
 import type { Facts } from './derive';
 import type { Item } from './schema';
+import { corpusOf, unpatched, type ItemStore } from './store';
+
 export interface SheetManifest {
   level: number;
   gutter: number;
@@ -9,17 +11,26 @@ export interface SheetManifest {
   count: number;
   size: number;
   baked: Record<string, string>;
+  /** Names the items the sheet was baked for and their order, as `corpusOf`
+   *  does. A cell is a place in that order, so over another corpus the sheet
+   *  is refused. Absent on a sheet baked before `bakery` wrote it, which is
+   *  taken to be for the items the feed first sent. */
+  corpus?: string;
+  /** By index, the item each cell the wall has redrawn since now shows. */
+  redrawn?: Record<number, string>;
   /** Stamped by the server from the atlas image's mtime, so a rewritten sheet
    *  is not served from cache against a fresh manifest. Absent on a manifest
    *  read straight off disk. */
   version?: string;
 }
 
-/** Whether two sheets put every cell in the same place, so a pixel of one
- *  answers for the same pixel of the other. */
+/** Whether two sheets put every cell in the same place, and the same items in
+ *  them as far as both say, so a pixel of one answers for the same pixel of
+ *  the other. */
 export function sameLayout(a: SheetManifest, b: SheetManifest): boolean {
   return a.level === b.level && a.gutter === b.gutter && a.pitch === b.pitch
-    && a.cols === b.cols && a.rows === b.rows && a.count === b.count && a.size === b.size;
+    && a.cols === b.cols && a.rows === b.rows && a.count === b.count && a.size === b.size
+    && (a.corpus === undefined || b.corpus === undefined || a.corpus === b.corpus);
 }
 
 export interface SourceBox { sx: number; sy: number; sw: number; sh: number }
@@ -34,6 +45,27 @@ export function sourceBox(m: SheetManifest, index: number): SourceBox | null {
   };
 }
 
+/** Which of a store's rows a sheet's cells are for. `patched` is every row but
+ *  those where a poll has since put another item: their cells still show the
+ *  one before. */
+type Fit = 'all' | 'patched' | 'none';
+
+function fitOf<T extends Item>(m: SheetManifest, store: ItemStore<T>): Fit {
+  const first = unpatched(store);
+  if (m.corpus === undefined || corpusOf(first, m.count) === m.corpus) {
+    return first === store ? 'all' : 'patched';
+  }
+  // Baked since the poll, from the corpus as the poll left it.
+  return first !== store && corpusOf(store, m.count) === m.corpus ? 'all' : 'none';
+}
+
+/** Whether a sheet was baked for these items in this order. One that was not
+ *  has some other item's picture in every cell, so none of it is drawn. Items
+ *  added past the sheet's last cell do not put it out: they have no tile yet. */
+export function sheetFits<T extends Item>(m: SheetManifest, store: ItemStore<T>): boolean {
+  return fitOf(m, store) !== 'none';
+}
+
 /** Whether the sheet holds a tile for this item at all.
  *
  *  This, and not `isStale`, is what decides whether a sprite is drawn: a
@@ -45,13 +77,22 @@ export function hasTile(m: SheetManifest,
   return m.baked[item.id] !== undefined;
 }
 
-/** Whether the sheet holds a picture of a row, remembered per manifest the
- *  first time each row asks: reading a row's id off a column store is the
- *  costly part, and doing it for every row up front stalls a million-row wall. */
+/** Whether a row's cell on the sheet holds a picture of its item, remembered
+ *  per manifest the first time each row asks: reading a row's id off a column
+ *  store is the costly part, and doing it for every row up front stalls a
+ *  million-row wall. */
 export function bakedAt<T extends Item>(facts: Facts<T>, m: SheetManifest, row: number): boolean {
-  let rows = facts.cache.baked.get(m);
-  if (!rows) facts.cache.baked.set(m, rows = new Uint8Array(facts.store.length));
-  if (rows[row] === 0) rows[row] = m.baked[facts.store.id(row)] !== undefined ? 2 : 1;
+  const { store } = facts;
+  let held = facts.cache.baked.get(m);
+  if (!held) facts.cache.baked.set(m, held = { fit: fitOf(m, store), rows: new Uint8Array(store.length) });
+  const { fit, rows } = held;
+  if (rows[row] === 0) {
+    const id = store.id(row);
+    const index = store.index(row);
+    const shown = m.baked[id] !== undefined && (m.redrawn?.[index] === id
+      || (index < m.count && (fit === 'all' || (fit === 'patched' && unpatched(store).id(row) === id))));
+    rows[row] = shown ? 2 : 1;
+  }
   return rows[row] === 2;
 }
 

@@ -1,4 +1,4 @@
-import { DataType, Precision, type Data, type Table, type Vector } from 'apache-arrow';
+import { DataType, Precision, type Data, type Table, type Utf8, type Vector } from 'apache-arrow';
 import type { Item } from './schema';
 
 /** A row's code where the item has no such field at all, as opposed to null. */
@@ -95,6 +95,56 @@ function patchStore<T extends Item>(base: ItemStore<T>, over: ReadonlyMap<number
   return { store: new PatchedStore(base, next, rows), changed };
 }
 
+const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c;
+});
+
+/** `crc`, a CRC-32 before its final flip, taken on over some bytes and then
+ *  the zero byte that ends an id. */
+function crcId(crc: number, bytes: Uint8Array, from: number, to: number): number {
+  let c = crc;
+  for (let i = from; i < to; i++) c = CRC_TABLE[(c ^ bytes[i]!) & 255]! ^ (c >>> 8);
+  return CRC_TABLE[c & 255]! ^ (c >>> 8);
+}
+
+/** Taken once per store and count: a million ids is some 10 MB to read. */
+const corpora = new WeakMap<object, Map<number, string | null>>();
+
+/** Names a corpus's first `count` ids and the order their indices put them in,
+ *  as `bakery` names the order a sheet was baked in: the CRC-32 of each id in
+ *  turn, as UTF-8 ended by a zero byte, in hex. Null where the corpus is
+ *  shorter than that. */
+export function corpusOf<T extends Item>(store: ItemStore<T>, count = store.length): string | null {
+  let held = corpora.get(store);
+  if (!held) corpora.set(store, held = new Map());
+  let name = held.get(count);
+  if (name === undefined) held.set(count, name = nameCorpus(store, count));
+  return name;
+}
+
+function nameCorpus<T extends Item>(store: ItemStore<T>, count: number): string | null {
+  if (count > store.length) return null;
+  if (store instanceof PatchedStore && !store.renamed()) return corpusOf(store.base, count);
+  let crc = -1;
+  if (store instanceof ArrowStore) crc = store.crcIds(count);
+  else {
+    const encoder = new TextEncoder();
+    const rows = rowOfIndex(store);
+    for (let index = 0; index < count; index++) {
+      const bytes = encoder.encode(store.id(rows[index]!));
+      crc = crcId(crc, bytes, 0, bytes.length);
+    }
+  }
+  return (~crc >>> 0).toString(16).padStart(8, '0');
+}
+
+/** The store as its feed first sent it, under whatever `patch` has laid over. */
+export function unpatched<T extends Item>(store: ItemStore<T>): ItemStore<T> {
+  return store instanceof PatchedStore ? store.base : store;
+}
+
 class ItemsStore<T extends Item> implements ItemStore<T> {
   readonly length: number;
   readonly #columns = new Map<string, Column>();
@@ -139,6 +189,11 @@ class PatchedStore<T extends Item> implements ItemStore<T> {
   constructor(readonly base: ItemStore<T>, readonly over: ReadonlyMap<number, T>,
               readonly rows: Int32Array) {
     this.length = base.length;
+  }
+  /** Whether a patch put a different item in some row. */
+  renamed(): boolean {
+    for (const [row, item] of this.over) if (item.id !== this.base.id(row)) return true;
+    return false;
   }
   id(row: number) { return this.over.get(row)?.id ?? this.base.id(row); }
   sha(row: number) {
@@ -260,6 +315,27 @@ class ArrowStore<T extends Item> implements ItemStore<T> {
   #read(field: string, row: number): unknown {
     const [part, local] = this.#locate(row);
     return part.getChild(field)?.get(local);
+  }
+  /** `crcId` over the first `count` ids, read off the feed's own bytes: a
+   *  string per row is the slow way through Arrow. */
+  crcIds(count: number): number {
+    let crc = -1;
+    let row = 0;
+    for (const data of this.#chunks('id')) {
+      const n = Math.min(data.length, count - row);
+      if (DataType.isUtf8(data.type)) {
+        const { valueOffsets, values } = data as Data<Utf8>;
+        for (let i = 0; i < n; i++) crc = crcId(crc, values, valueOffsets[i]!, valueOffsets[i + 1]!);
+      } else {
+        const encoder = new TextEncoder();
+        for (let i = 0; i < n; i++) {
+          const bytes = encoder.encode(this.id(row + i));
+          crc = crcId(crc, bytes, 0, bytes.length);
+        }
+      }
+      row += n;
+    }
+    return crc;
   }
   id(row: number) { return this.#read('id', row) as string; }
   sha(row: number) { return (this.#read('sha', row) as string | null) ?? null; }

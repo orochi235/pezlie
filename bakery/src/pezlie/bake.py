@@ -12,7 +12,7 @@ from pathlib import Path
 from PIL import Image
 
 from pezlie.lock import slot_lock
-from pezlie.sheet import DEFAULT_LEVELS, GROUND, LADDER, Levels, geometry
+from pezlie.sheet import DEFAULT_LEVELS, GROUND, LADDER, Levels, corpus_id, geometry
 from pezlie.sidecar import BAKED, baked_shas, write_json
 
 #: WebP q90 halves sheet-32 against PNG, and the wall fetches it on every open.
@@ -65,6 +65,7 @@ def _compose(out: Path, order: list[str],
         raise ValueError(f"order repeats {len(repeated)} id(s), first {repeated[:3]}: "
                          "every cell after one lands a place off")
     shas = baked_shas(out)
+    corpus = corpus_id(order)
     written = []
     for level in levels.sheets:
         g = geometry(len(order), level, levels)
@@ -84,7 +85,7 @@ def _compose(out: Path, order: list[str],
         write_json(out / f"sheet-{level}.json", {
             "level": level, "gutter": g.gutter, "pitch": g.pitch,
             "cols": g.cols, "rows": g.rows, "count": len(order),
-            "size": g.size, "baked": shas,
+            "size": g.size, "corpus": corpus, "baked": shas,
         })
         written.append(path)
     # Last, so a ladder never names a sheet that is not there yet.

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import math
+import zlib
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 #: The coarsest sheet ends the mip chain, so it cannot bleed and needs no
@@ -69,6 +71,17 @@ class Geometry:
         x = col * self.pitch + self.gutter
         y = row * self.pitch + self.gutter
         return (x, y, x + self.level, y + self.level)
+
+
+def corpus_id(order: Iterable[str]) -> str:
+    """Names a corpus's items and their order, for a sheet to say what it was
+    baked for: the CRC-32 of each id in turn, as UTF-8 ended by a zero byte.
+
+    The wall works the same name out from its feed and refuses a sheet whose
+    name differs, so the two must agree byte for byte (`corpusOf` in its
+    `store.ts`)."""
+    ids = "".join(f"{item_id}\0" for item_id in order)
+    return f"{zlib.crc32(ids.encode()):08x}"
 
 
 def geometry(count: int, level: int, levels: Levels = DEFAULT_LEVELS) -> Geometry:

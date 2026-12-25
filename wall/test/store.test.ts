@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { tableFromArrays, tableFromIPC, tableToIPC, vectorFromArray, Dictionary, Int32, Utf8,
          makeTable } from 'apache-arrow';
-import { ABSENT, storeFromArrow, storeFromItems, type ItemStore } from '../src/store';
+import { ABSENT, corpusOf, storeFromArrow, storeFromItems, type ItemStore } from '../src/store';
 import type { Item } from '../src/schema';
 
 interface Thing extends Item { kind: string; n: number | null; tags: string[]; extra?: boolean }
@@ -123,5 +123,52 @@ describe('storeFromArrow over several batches', () => {
     expect([store.id(2), store.index(2), store.id(1)]).toEqual(['c', 2, 'b']);
     expect(store.get(2)).toEqual({ id: 'c', index: 2, sha: null, kind: 'r' });
     expect(store.column('index')).toEqual({ codes: new Int32Array([0, 1, 2]), values: [0, 1, 2] });
+  });
+});
+
+describe('corpusOf', () => {
+  const bare = (ids: string[]): Item[] => ids.map((id, index) => ({ id, index, sha: null }));
+  const arrow = (ids: string[], first = 0) => tableFromIPC(tableToIPC(makeTable({
+    id: vectorFromArray(ids, new Utf8()).data[0]!,
+    index: vectorFromArray(ids.map((_, i) => first + i), new Int32()).data[0]!,
+    sha: vectorFromArray(ids.map(() => null), new Utf8()).data[0]!,
+  } as never) as never));
+
+  // The same ids and names are in bakery/tests/test_sheet.py.
+  it.each([
+    [['a', 'b'], 'f515465f'],
+    [['ab', ''], 'e98d5034'],
+    [['U+1F600', 'é', '😀'], 'db3871f6'],
+    [[], '00000000'],
+  ])('names %j as the bake does, from objects or a table', (ids, name) => {
+    expect(corpusOf(storeFromItems(bare(ids)))).toBe(name);
+    expect(corpusOf(storeFromArrow(arrow(ids) as never))).toBe(name);
+  });
+
+  it('reads one feed the same whole, in parts, sliced or with its ids in a dictionary', () => {
+    const ids = ['a', 'bb', 'é', 'd'];
+    const name = corpusOf(storeFromItems(bare(ids)));
+    expect(corpusOf(storeFromArrow([arrow(['a', 'bb']), arrow(['é', 'd'], 2)] as never))).toBe(name);
+    const longer = tableFromArrays({ id: ['z', ...ids], index: Int32Array.from([-1, 0, 1, 2, 3]),
+                                     sha: ['s', 's', 's', 's', 's'] });
+    expect(corpusOf(storeFromArrow(longer.slice(1) as never))).toBe(name);
+  });
+
+  it('goes by index, not by the order the items came in', () => {
+    const [a, b] = bare(['a', 'b']);
+    expect(corpusOf(storeFromItems([b!, a!]))).toBe('f515465f');
+  });
+
+  it('names the first items of a longer corpus, and nothing past the end of one', () => {
+    for (const store of [storeFromItems(bare(['a', 'b', 'c'])), storeFromArrow(arrow(['a', 'b', 'c']) as never)]) {
+      expect(corpusOf(store, 2)).toBe('f515465f');
+      expect(corpusOf(store, 4)).toBeNull();
+    }
+  });
+
+  it('follows a patch that puts another item in a row, and only that', () => {
+    const store = storeFromItems(bare(['a', 'c']));
+    expect(corpusOf(store.patch([{ id: 'c', index: 1, sha: 'new' }]).store)).toBe(corpusOf(store));
+    expect(corpusOf(store.patch([{ id: 'b', index: 1, sha: null }]).store)).toBe('f515465f');
   });
 });

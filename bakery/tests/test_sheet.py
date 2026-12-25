@@ -73,3 +73,11 @@ def test_a_tiny_corpus_still_has_a_grid():
 
 def test_the_ground_is_transparent():
     assert sheet.GROUND == (0, 0, 0, 0)
+
+
+def test_a_corpus_is_named_as_the_wall_names_it():
+    # The same ids and names are in wall/test/store.test.ts.
+    assert sheet.corpus_id(["a", "b"]) == "f515465f"
+    assert sheet.corpus_id(["ab", ""]) == "e98d5034"
+    assert sheet.corpus_id(["U+1F600", "é", "😀"]) == "db3871f6"
+    assert sheet.corpus_id([]) == "00000000"

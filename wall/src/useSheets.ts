@@ -65,6 +65,7 @@ export function redrawn(sheet: Sheet, tiles: readonly { redraw: Redraw; tile: Ca
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(sheet.image, 0, 0);
   const baked = { ...m.baked };
+  const shows = { ...m.redrawn };
   const put = (tile: CanvasImageSource, sx: number, sy: number, sw: number, sh: number,
                dx: number, dy: number) => {
     ctx.clearRect(dx, dy, sw, sh);
@@ -83,8 +84,9 @@ export function redrawn(sheet: Sheet, tiles: readonly { redraw: Redraw; tile: Ca
       put(tile, n - 1, 0, 1, n, x + n + d - 1, y);
     }
     baked[redraw.id] = redraw.sha;
+    shows[redraw.index] = redraw.id;
   }
-  return { image: canvas, manifest: { ...m, baked } };
+  return { image: canvas, manifest: { ...m, baked, redrawn: shows } };
 }
 
 async function fetchManifest(url: string): Promise<SheetManifest> {

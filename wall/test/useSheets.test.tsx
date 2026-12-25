@@ -154,6 +154,7 @@ it('redraws a moved cell from its own tiles, not by fetching the sheets again', 
   const sheet = result.current.sheets[SHEET_LEVELS[0]!]!;
   expect(sheet.image).toBeInstanceOf(HTMLCanvasElement);
   expect(sheet.manifest.baked.a).toBe('x');
+  expect(sheet.manifest.redrawn).toEqual({ 5: 'b' });
   // Cell 5 of a 4-wide grid is column 1, row 1: one pitch in, past the gutter.
   const at = SHEET_LEVELS[0]! + 2 + 1;
   expect(drawn).toContainEqual([expect.anything(), 0, 0, SHEET_LEVELS[0], SHEET_LEVELS[0],

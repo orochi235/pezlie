@@ -98,8 +98,9 @@ interface Cache {
   /** Sort orders partway worked out, resumed by whoever asks next. */
   pending: Map<string, Iterator<void, Uint32Array>>;
   groups: WeakMap<object, Column>;
-  /** Per sheet manifest and row: 0 not yet asked, 1 no picture, 2 a picture. */
-  baked: WeakMap<object, Uint8Array>;
+  /** Per sheet manifest, which rows its cells are for, and by row: 0 not yet
+   *  asked, 1 no picture, 2 a picture. */
+  baked: WeakMap<object, { fit: 'all' | 'patched' | 'none'; rows: Uint8Array }>;
   rowOfId: Map<string, number> | null;
   byIndex: Uint32Array | null;
 }

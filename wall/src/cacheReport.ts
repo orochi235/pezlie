@@ -17,7 +17,9 @@ export interface CacheReportInput {
   ladder?: Ladder;
   cells: { shown: number; visible: number; visibleWithSha: number };
   sheets: { level: number; loaded: boolean; version: string | null;
-            baked: number }[];
+            baked: number;
+            /** False for a sheet baked for other items, or another order of them. */
+            fits?: boolean }[];
   loose: { loaded: number; requested: number };
   vector: { resident: number; inFlight: number; queued: number;
             bytesCached: number; rasterPx: number[] };
@@ -113,6 +115,9 @@ export function findings(input: CacheReportInput,
         + `${ladder.loose}px have no tile to draw: re-bake the slot.`);
     } else if (sheet.baked === 0) {
       out.push(`sheet-${sheet.level} loaded with an empty manifest.`);
+    } else if (sheet.fits === false) {
+      out.push(`sheet-${sheet.level} was baked for other items, or another order of `
+        + 'them, so none of it is drawn: re-bake the slot.');
     }
   }
   for (const probe of probes) {

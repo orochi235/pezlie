@@ -4,7 +4,7 @@ import pytest
 from PIL import Image
 
 from pezlie import bake
-from pezlie.sheet import DEFAULT_LEVELS, LADDER, Levels, geometry
+from pezlie.sheet import DEFAULT_LEVELS, LADDER, Levels, corpus_id, geometry
 from pezlie.sidecar import BAKED, baked_shas, write_json
 
 
@@ -136,3 +136,13 @@ def test_a_format_change_rebakes_rather_than_composing_missing_tiles(
 def test_compose_refuses_an_order_that_repeats_an_id(tmp_path):
     with pytest.raises(ValueError, match="repeats 1 id"):
         bake.compose(tmp_path, order=["a", "b", "a"])
+
+
+def test_the_manifest_names_the_corpus_it_was_composed_for(tmp_path):
+    def corpus(*order):
+        out = tmp_path / "slot"
+        bake.compose(out, order=list(order))
+        return {json.loads((out / f"sheet-{level}.json").read_text())["corpus"] for level in (8, 32)}
+
+    assert corpus("a", "b") == {corpus_id(["a", "b"])}
+    assert corpus("b", "a") != corpus("a", "b")

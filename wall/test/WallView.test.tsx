@@ -1,5 +1,6 @@
 import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { corpusOf, storeFromItems } from '../src/store';
 import { defaultUrls } from '../src/urls';
 import { WallView, type RevealResult, type WallHeader } from '../src/WallView';
 import { SPEC, thing, type Thing } from './fixture';
@@ -183,4 +184,33 @@ it('asks the feed for changes since its version when the header polls', async ()
   await act(async () => { await Promise.resolve(); });
   act(() => wall!.poll());
   await waitFor(() => expect(fetchItems).toHaveBeenCalledWith('north', 'v1'));
+});
+
+it('says so when a slot\'s sheets were baked for the items in another order', async () => {
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  const refused = () => warn.mock.calls.flat().filter((m) => /another order of them/.test(String(m)));
+  vi.stubGlobal('Image', class {
+    onload: (() => void) | null = null;
+    set src(_: string) { queueMicrotask(() => this.onload?.()); }
+  });
+  const sheetFor = (order: Thing[]) => (url: string) => {
+    const level = Number(/sheet-(\d+)\.json$/.exec(url)?.[1]);
+    return Promise.resolve(!level ? new Response('', { status: 404 }) : new Response(JSON.stringify({
+      level, gutter: 0, pitch: level, cols: 2, rows: 2, count: order.length, size: 2 * level,
+      corpus: corpusOf(storeFromItems(order.map((t, index) => ({ ...t, index })))),
+      baked: Object.fromEntries(order.map((t) => [t.id, t.sha])),
+    })));
+  };
+  vi.stubGlobal('fetch', vi.fn(sheetFor(items)));
+  mount({ defaultSlot: 'north' });
+  await screen.findByText('warning');
+  await act(() => new Promise((r) => setTimeout(r, 50)));
+  expect(refused()).toEqual([]);
+  cleanup();
+
+  vi.stubGlobal('fetch', vi.fn(sheetFor([...items].reverse())));
+  mount({ defaultSlot: 'north' });
+  await waitFor(() => expect(refused()).toHaveLength(1));
+  expect(refused()[0]).toMatch(/north sheet-\d+ was baked for other items.*re-bake the slot/);
+  warn.mockRestore();
 });

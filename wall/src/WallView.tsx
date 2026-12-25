@@ -22,7 +22,7 @@ import { BADGE_MIN_PX, type Appearance } from './paint';
 import { centerReveal } from './reveal';
 import type { CorpusSpec, Item } from './schema';
 import { applySelection, prime } from './select';
-import { sameLayout, staleCountOf } from './sheet';
+import { sameLayout, sheetFits, staleCountOf } from './sheet';
 import type { ItemStore } from './store';
 import { Sidebar, type SidebarSelection } from './Sidebar';
 import { filterCache, filterMap, type ImageFilter } from './filter';
@@ -482,7 +482,8 @@ function WallViewBody<T extends Item>({
         const sheet = sheets[lvl];
         return { level: lvl, loaded: sheet !== undefined,
                  version: sheet?.manifest.version ?? null,
-                 baked: sheet ? Object.keys(sheet.manifest.baked).length : 0 };
+                 baked: sheet ? Object.keys(sheet.manifest.baked).length : 0,
+                 fits: !sheet || !facts || sheetFits(sheet.manifest, facts.store) };
       }),
       loose: looseHandle.current?.stats() ?? { loaded: 0, requested: 0 },
       vector: vectorHandle.current?.stats()
@@ -532,6 +533,11 @@ function WallViewBody<T extends Item>({
     const key = `${drawnSlot}:${active.manifest.level}`;
     if (reported.current === key) return;
     reported.current = key;
+    if (!sheetFits(active.manifest, facts.store)) {
+      console.warn(`[wall] ${drawnSlot} sheet-${active.manifest.level} was baked for other items, or `
+        + 'another order of them, so none of it is drawn; re-bake the slot.');
+      return;
+    }
     const { stale: behind, missing, total } = staleCountOf(active.manifest, rows.length,
       (i) => ({ id: facts.store.id(rows[i]!), sha: facts.store.sha(rows[i]!) }));
     if (behind + missing > total / 10) {

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { compile } from '../src/cel';
 import { derive } from '../src/derive';
-import { bakedAt, isStale, sameLayout, sourceBox, staleCount, type SheetManifest } from '../src/sheet';
+import { corpusOf, storeFromItems } from '../src/store';
+import { bakedAt, isStale, sameLayout, sheetFits, sourceBox, staleCount, type SheetManifest } from '../src/sheet';
 import { SPEC, thing } from './fixture';
 
 const manifest: SheetManifest = {
@@ -49,6 +50,10 @@ describe('sameLayout', () => {
     expect(sameLayout(m, { ...m, count: 101 })).toBe(false);
     expect(sameLayout(m, { ...m, cols: 9 })).toBe(false);
   });
+  it('fails for two sheets that say they are of different corpora', () => {
+    expect(sameLayout({ ...m, corpus: 'x' }, { ...m, corpus: 'y' })).toBe(false);
+    expect(sameLayout({ ...m, corpus: 'x' }, m)).toBe(true);
+  });
 });
 
 describe('bakedAt', () => {
@@ -59,5 +64,52 @@ describe('bakedAt', () => {
     expect(bakedAt(facts, first, 1)).toBe(false);
     const next = { ...manifest, baked: { a: 'sha-a', b: 'sha-b' } };
     expect([bakedAt(facts, next, 0), bakedAt(facts, next, 1)]).toEqual([true, true]);
+  });
+});
+
+describe('a sheet and the corpus over it', () => {
+  const abcd = ['a', 'b', 'c', 'd'].map((id, i) => thing(id, i));
+  const baked = (over = abcd, extra: Partial<SheetManifest> = {}): SheetManifest => ({
+    ...manifest, cols: 3, rows: 3, count: over.length, corpus: corpusOf(storeFromItems(over))!,
+    baked: Object.fromEntries(over.map((t) => [t.id, t.sha!])), ...extra,
+  });
+  const store = storeFromItems(abcd);
+  const drawn = (m: SheetManifest, over = store) => {
+    const facts = derive(compile(SPEC), over);
+    return Array.from({ length: over.length }, (_, row) => (bakedAt(facts, m, row) ? over.id(row) : '-')).join('');
+  };
+
+  it('draws every item it was baked for', () => {
+    expect(drawn(baked())).toBe('abcd');
+    expect(sheetFits(baked(), store)).toBe(true);
+  });
+
+  it('draws nothing over the same items in another order, or over others', () => {
+    const swapped = storeFromItems([thing('b', 0), thing('a', 1), thing('c', 2), thing('d', 3)]);
+    expect(drawn(baked(), swapped)).toBe('----');
+    expect(sheetFits(baked(), swapped)).toBe(false);
+    expect(drawn(baked(), storeFromItems(abcd.slice(1).map((t, index) => ({ ...t, index }))))).toBe('---');
+  });
+
+  it('still draws once items are added after its last', () => {
+    const longer = storeFromItems([...abcd, thing('e', 4)]);
+    expect(drawn(baked(), longer)).toBe('abcd-');
+    // Baked, but not yet on a sheet: its cell is empty.
+    expect(drawn(baked(abcd, { baked: { ...baked().baked, e: 'sha-e' } }), longer)).toBe('abcd-');
+  });
+
+  it('leaves out only the cells a poll gave to another item, until they are redrawn', () => {
+    const { store: polled } = store.patch([thing('c', 1), thing('b', 2)]);
+    expect(drawn(baked(), polled)).toBe('a--d');
+    expect(drawn({ ...baked(), redrawn: { 1: 'c' } }, polled)).toBe('ac-d');
+    expect(sheetFits(baked(), polled)).toBe(true);
+    // Baked again since the poll, from the order as it now stands.
+    expect(drawn(baked([thing('a', 0), thing('c', 1), thing('b', 2), thing('d', 3)]), polled)).toBe('acbd');
+  });
+
+  it('is taken to be for the items the feed first sent when it does not say', () => {
+    const { corpus: _, ...old } = baked();
+    expect(drawn(old)).toBe('abcd');
+    expect(drawn(old, store.patch([thing('c', 1), thing('b', 2)]).store)).toBe('a--d');
   });
 });

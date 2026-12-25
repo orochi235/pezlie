@@ -23,7 +23,9 @@ It needs `resvg` on `PATH` for SVG renders. The wall that draws what it bakes is
   SVG goes through `resvg`; anything else is opened with Pillow.
 - **The full order** — every item id, drawn or not. A cell's index on a sheet
   is its position in this list, so the host must send the same order to
-  `compose` and to the wall's feed, or every sprite lands off by one.
+  `compose` and to the wall's feed. Each sheet's manifest names the order it was
+  composed for (`corpus`, from `pezlie.sheet.corpus_id`), and the wall draws none
+  of a sheet whose order is not its feed's.
   `compose` refuses a list that repeats an id.
 - **Optionally, the levels** — `Levels(sheets=(16, 64), loose=256)`, passed to
   `bake_slot`, or to both `bake_item` and `compose`. Sheet levels ascend and the

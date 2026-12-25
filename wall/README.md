@@ -76,6 +76,11 @@ timing, which a browser hides for another origin unless that server sends
 - **Items carry `index`, and the indices are exactly `0..n-1`.** An item's cell
   on every sheet is its index. `derive` throws on a repeat or a gap. An Arrow
   feed puts its rows in index order.
+- **Rebake after reordering or removing items.** A sheet's manifest names the
+  corpus it was baked for (`corpus`, which `corpusOf` works out from a store). Over
+  other items, or the same ones in another order, none of the sheet is drawn, and
+  the console says to rebake; items added after the last leave it standing. A
+  sheet baked before `bakery` wrote the name can't be checked, and is drawn.
 - **Say what a hook reads.** CEL rules, tints, facet hooks and grouping keys are
   evaluated once per distinct combination of the fields they read, so a tint or
   a facet hook without `reads` is a spec error, and a hook that reads a field it
