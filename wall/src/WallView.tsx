@@ -35,6 +35,7 @@ import { movedRenders, useSheets, type Sheet } from './useSheets';
 import { targetPxFor, useVectorThumbs, type VectorHandle } from './useVectorThumbs';
 import { useVisualViewport } from './useVisualViewport';
 import { Wall, type Lens, type LensImages } from './Wall';
+import { minZoomFor } from './zoom';
 import { QuickLook } from './QuickLook';
 import './WallView.css';
 
@@ -361,7 +362,8 @@ function WallViewBody<T extends Item>({
     if (laid.bounds.w <= 0 || size.width <= 0 || size.height <= 0) return;
     const fitted = fitViewToBounds(
       { x: 0, y: 0, width: laid.bounds.w, height: laid.bounds.h },
-      size, camRef.current ?? IDENTITY_VIEW, { mode: 'fill', padding: 0 });
+      size, camRef.current ?? IDENTITY_VIEW,
+      { mode: 'fill', padding: 0, minScale: minZoomFor(laid.bounds, size) });
     if (!fitted) return;
     updateCam({ x: 0, y: 0, scale: fitted.scale });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -671,7 +673,8 @@ function WallViewBody<T extends Item>({
                // A zoom moves the cell out from under its card, unless that
                // card is the one being read.
                if (!overCard.current) setCarded(null);
-               updateCam(zoomAt(cam, { x: sx, y: sy }, e.deltaY < 0 ? 1.1 : 1 / 1.1));
+               updateCam(zoomAt(cam, { x: sx, y: sy }, e.deltaY < 0 ? 1.1 : 1 / 1.1,
+                                { min: minZoomFor(laid.bounds, size) }));
              }}>
           {!facts && (
             <div className="wall-skeleton" aria-busy="true" role="status">

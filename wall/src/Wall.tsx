@@ -4,7 +4,7 @@ import {
 } from 'react';
 import {
   clientToCanvas, screenToWorld, viewToTransform, worldToScreen, useDecayLoop,
-  viewportDragPanAction, zoomAt, WeaselProvider,
+  viewportDragPanAction, WeaselProvider,
   type DecayLoopOptions, type InvocationCtx, type OngoingHandle, type View,
 } from '@weasel-js/core';
 import { LoupeBubble, LoupeGestures, resolveLoupe, useLoupe } from '@weasel-js/labkit/loupe';
@@ -23,6 +23,7 @@ import type { Item } from './schema';
 import type { SheetImage, SheetManifest } from './sheet';
 import { STATUS, type RampName } from './tint';
 import { nextTiles, offscreenSurface, type SceneTiles } from './tiles';
+import { magnify, minZoomFor } from './zoom';
 import './Wall.css';
 
 const ARROW_DIRECTION: Record<string, Direction> = {
@@ -371,7 +372,7 @@ export function Wall<T extends Item>({
       loose: merged(loose, lensImages?.loose),
       vector: merged(vector, lensImages?.vector),
     };
-    for (const cmd of commandsFor(zoomAt(cam, loupe.aim, loupe.factor), false, visible, from)) {
+    for (const cmd of commandsFor(magnify(cam, loupe.aim, loupe.factor), false, visible, from)) {
       drawPaintCommand(ctx, cmd, lensSheet ? lensSheet.sheet! : sheet, palette, { ...options, offset });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -388,7 +389,7 @@ export function Wall<T extends Item>({
       return;
     }
     const d = loupeOptions.diameter;
-    const positions = visiblePositions(laid, zoomAt(cam, loupe.aim, loupe.factor), {
+    const positions = visiblePositions(laid, magnify(cam, loupe.aim, loupe.factor), {
       x: loupe.aim.x - d / 2, y: loupe.aim.y - d / 2, width: d, height: d,
     }, MAX_LENS_CELLS) ?? [];
     const key = `${loupe.factor}:${positions.join(',')}`;
@@ -493,7 +494,8 @@ export function Wall<T extends Item>({
     if (!canvas) return;
     const [x, y] = clientToCanvas(canvas, clientAnchor.x, clientAnchor.y);
     if (!pinchAtRef.current) onDragStart?.();
-    onPan(pinchStep(camRef.current, { x, y }, pinchAtRef.current, factor));
+    onPan(pinchStep(camRef.current, { x, y }, pinchAtRef.current, factor,
+                    minZoomFor(laid.bounds, { width, height })));
     pinchAtRef.current = { x, y };
     suppressClickRef.current = true;
   };
