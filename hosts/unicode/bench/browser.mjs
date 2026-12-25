@@ -17,6 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright-core';
 import { build, createServer, preview } from 'vite';
 import { summarize, writeRun } from '../../../wall/bench/compare.mjs';
+import { assertWholeWall, zoomOutWhole } from '../../../wall/bench/wholeWall.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const dprArg = process.argv.indexOf('--dpr');
@@ -138,20 +139,19 @@ try {
     + `received ${t.got.toFixed(0)} ms (${mb(t.wire)} MB sent, ${mb(t.body)} MB unpacked), `
     + `drawn ${(firstPaint - t.got).toFixed(0)} ms after`);
 
-  // Out far enough that the whole wall is on screen.
-  const cx = VIEWPORT.width / 2;
-  const cy = VIEWPORT.height / 2;
-  await page.mouse.move(cx, cy);
-  for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, 100); await page.waitForTimeout(30); }
-  await page.waitForFunction((mark) => {
-    const marks = performance.getEntriesByName(mark);
-    return marks.length > 0 && performance.now() - marks.at(-1).startTime > 300;
-  }, MARK, { timeout: 30_000, polling: 100 }).catch(() => {});
-
   const settle = () => page.waitForFunction((mark) => {
     const marks = performance.getEntriesByName(mark);
     return marks.length > 0 && performance.now() - marks.at(-1).startTime > 300;
   }, MARK, { timeout: 30_000, polling: 100 }).catch(() => {});
+
+  await zoomOutWhole(page);
+  await settle();
+  console.log(`        all ${(await assertWholeWall(page)).toLocaleString()} cells on screen`);
+  // What the frames, hovers and close-ups below start from.
+  const cx = VIEWPORT.width / 2;
+  const cy = VIEWPORT.height / 2;
+  await page.mouse.move(cx, cy);
+  await settle();
   const cdp = await page.context().newCDPSession(page);
   if (SCENE) {
     await page.getByLabel('WebGL cell bodies').first().check({ force: true });
